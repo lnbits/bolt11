@@ -20,13 +20,13 @@ class RouteHint(NamedTuple):
     def from_bitstring(cls, data: Bits) -> "RouteHint":
         stream = ConstBitStream(data)
         route_hints = []
-        while stream.pos + 264 + 64 + 32 + 32 + 16 < stream.len:
+        while stream.pos + 264 + 64 + 32 + 32 + 16 <= stream.len:
             route = Route(
                 public_key=stream.read(264).tobytes().hex(),
                 short_channel_id=int_to_scid(stream.read(64).intbe),
-                base_fee=stream.read(32).intbe,
-                ppm_fee=stream.read(32).intbe,
-                cltv_expiry_delta=stream.read(16).intbe,
+                base_fee=stream.read(32).uintbe,
+                ppm_fee=stream.read(32).uintbe,
+                cltv_expiry_delta=stream.read(16).uintbe,
             )
             route_hints.append(route)
         return cls(routes=route_hints)

@@ -1,3 +1,5 @@
+import pytest
+
 from bolt11 import Bolt11, RouteHint, Tag, TagChar, Tags, decode, encode
 
 from .helpers import check_decoded_routes
@@ -71,6 +73,64 @@ ex = {
 }
 
 
+@pytest.fixture
+def route_hint_invoice():
+    return Bolt11(
+        currency=ex["currency"],
+        amount_msat=ex["amount_msat"],
+        date=ex["date"],
+        tags=Tags(
+            [
+                Tag(TagChar.payment_secret, ex["payment_secret"]),
+                Tag(TagChar.payment_hash, ex["payment_hash"]),
+                Tag(TagChar.description_hash, ex["description_hash"]),
+            ]
+        ),
+    )
+
+
+@pytest.mark.parametrize(
+    "field,value",
+    [
+        ("base_fee", 0),
+        ("base_fee", 2**31 - 1),
+        ("base_fee", 2**31),
+        ("base_fee", 2**32 - 1),
+        ("ppm_fee", 0),
+        ("ppm_fee", 2**31 - 1),
+        ("ppm_fee", 2**31),
+        ("ppm_fee", 2**32 - 1),
+        ("cltv_expiry_delta", 0),
+        ("cltv_expiry_delta", 2**15 - 1),
+        ("cltv_expiry_delta", 2**15),
+        ("cltv_expiry_delta", 2**16 - 1),
+    ],
+)
+def test_route_hint_unsigned_fields(route_hint_invoice, field, value):
+    route = {**ex["route_hints"][0][0], field: value}
+    hint = RouteHint.from_list([route])
+    route_hint_invoice.tags.add(TagChar.route_hint, hint)
+
+    encoded = encode(route_hint_invoice, ex["private_key"])
+
+    assert decode(encoded).route_hints == [hint]
+
+
+@pytest.mark.parametrize("hop_count", [1, 2, 3, 4, 5, 10])
+def test_route_hint_all_hops(route_hint_invoice, hop_count):
+    hint = RouteHint.from_list(
+        [
+            {**ex["route_hints"][0][0], "short_channel_id": f"66051x263430x{i}"}
+            for i in range(hop_count)
+        ]
+    )
+    route_hint_invoice.tags.add(TagChar.route_hint, hint)
+
+    encoded = encode(route_hint_invoice, ex["private_key"])
+
+    assert decode(encoded).route_hints == [hint]
+
+
 class TestRouteHints:
     """Test Route hints"""
 
@@ -119,4 +179,4 @@ class TestRouteHintsSize:
             ]
         )
 
-        assert hints.data
+        assert RouteHint.from_bitstring(hints.data) == hints
